@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>EIC Games Day – Admin Dashboard</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <!-- Supabase JS v2 CDN -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2.48.0/dist/umd/supabase.js"></script>
+    <!-- Config must load before common.js -->
+    <script src="config.js"></script>
+    <!-- Common utilities (depends on config.js and supabase) -->
+    <script src="assets/common.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <h1>EIC Games Day</h1>
+        <p>Admin / Results Dashboard</p>
+      </header>
+
+      <section class="card">
+        <h2 class="card-title">Games</h2>
+        <form id="add-game-form" style="margin-bottom: 8px;">
+          <label for="game_name">Add new game</label>
+          <input
+            id="game_name"
+            name="game_name"
+            type="text"
+            placeholder="Game name"
+            required
+          />
+          <button type="submit">Add game</button>
+        </form>
+        <div id="games-status" class="status"></div>
+        <ul id="games-list" style="list-style: none; margin-top: 8px; font-size: 0.9rem;"></ul>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Players &amp; Ranking</h2>
+        <p style="font-size: 0.8rem; color: #627d98; margin-bottom: 8px;">
+          Only players who played at least 7 games are eligible. Top 24 by total
+          points are marked as qualified.
+        </p>
+        <button id="refresh-btn" class="secondary" style="margin-bottom: 8px;">
+          Refresh ranking
+        </button>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Player</th>
+                <th>Phone</th>
+                <th>Ticket</th>
+                <th>Games</th>
+                <th>Total pts</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="players-tbody"></tbody>
+          </table>
+        </div>
+        <div id="players-status" class="status"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Designed with passion by Adem Tachi — EIC Club
+    </footer>
+
+    <script>
+      // Wait for DOM and all scripts to be fully loaded
+      window.addEventListener("load", () => {
+        // Additional check: ensure all dependencies are loaded
+        if (typeof window.supabase === 'undefined') {
+          console.error("Supabase library not loaded");
+          const playersStatus = document.getElementById("players-status");
+          if (playersStatus) {
+            setStatus(playersStatus, "Failed to load Supabase library. Please refresh.", "error");
+          }
+          return;
+        }
+
+        // Initialize Supabase client
+        const client = initSupabase();
+        if (!client) {
+          const playersStatus = document.getElementById("players-status");
+          setStatus(playersStatus, "Failed to initialize database connection. Please refresh the page.", "error");
+          return;
+        }
+
+        const addGameForm = document.getElementById("add-game-form");
+        const gameNameInput = document.getElementById("game_name");
+        const gamesListEl = document.getElementById("games-list");
+        const gamesStatus = document.getElementById("games-status");
+
+        const playersTbody = document.getElementById("players-tbody");
+        const playersStatus = document.getElementById("players-status");
+        const refreshBtn = document.getElementById("refresh-btn");
+
+      async function loadGames() {
+        if (!client) return;
+        setStatus(gamesStatus, "Loading games...", "info");
+        const { data, error } = await client
+          .from("games")
+          .select("id, game_name")
+          .order("created_at", { ascending: true });
+        if (error) {
+          console.error(error);
+          setStatus(gamesStatus, "Failed to load games.", "error");
+          return;
+        }
+        setStatus(gamesStatus, "", "info");
+        gamesListEl.innerHTML = "";
+        for (const g of data) {
+          const li = document.createElement("li");
+          li.style.display = "flex";
+          li.style.justifyContent = "space-between";
+          li.style.alignItems = "center";
+          li.style.marginBottom = "4px";
+          li.innerHTML = `
+            <span>${g.game_name}</span>
+            <button data-game-id="${g.id}" class="secondary" style="padding: 4px 8px; font-size: 0.75rem;">
+              Delete
+            </button>
+          `;
+          gamesListEl.appendChild(li);
+        }
+      }
+
+      addGameForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!client) return;
+        const name = gameNameInput.value.trim();
+        if (!name) return;
+        setStatus(gamesStatus, "Adding game...", "info");
+        const { error } = await client.from("games").insert([{ game_name: name }]);
+        if (error) {
+          console.error(error);
+          setStatus(gamesStatus, "Failed to add game.", "error");
+          return;
+        }
+        gameNameInput.value = "";
+        await loadGames();
+        setStatus(gamesStatus, "Game added.", "success");
+      });
+
+      gamesListEl.addEventListener("click", async (e) => {
+        const btn = e.target.closest("button[data-game-id]");
+        if (!btn || !client) return;
+        const id = btn.getAttribute("data-game-id");
+        if (!window.confirm("Delete this game? Scores for this game will also be deleted.")) {
+          return;
+        }
+        setStatus(gamesStatus, "Deleting game...", "info");
+        const { error } = await client.from("games").delete().eq("id", id);
+        if (error) {
+          console.error(error);
+          setStatus(gamesStatus, "Failed to delete game.", "error");
+          return;
+        }
+        await loadGames();
+        setStatus(gamesStatus, "Game deleted.", "success");
+      });
+
+      function computeStatus(totalGames, rank) {
+        if (totalGames < 7) {
+          return {
+            label: "Not eligible",
+            className: "not-eligible",
+          };
+        }
+        if (totalGames >= 7 && rank > 24) {
+          return {
+            label: "Not qualified yet",
+            className: "not-qualified-yet",
+          };
+        }
+        if (totalGames >= 7 && rank <= 24) {
+          return {
+            label: "Qualified",
+            className: "qualified",
+          };
+        }
+        return {
+          label: "Not eligible",
+          className: "not-eligible",
+        };
+      }
+
+      async function loadPlayers() {
+        if (!client) return;
+        setStatus(playersStatus, "Loading players and scores...", "info");
+
+        // We compute totals dynamically by aggregating game_scores
+        const { data, error } = await client.rpc("get_player_rankings");
+
+        if (error) {
+          console.error(error);
+          setStatus(playersStatus, "Failed to load rankings. Did you create the function?", "error");
+          return;
+        }
+
+        playersTbody.innerHTML = "";
+
+        // data should already be sorted by total_points desc and games_count desc.
+        if (!data || data.length === 0) {
+          setStatus(playersStatus, "No players found. Register players first.", "info");
+          return;
+        }
+
+        data.forEach((row, index) => {
+          const rank = index + 1;
+          const statusInfo = computeStatus(row.games_count, rank);
+          const tr = document.createElement("tr");
+          
+          // Fix: Use className directly (no whitespace) - class names must not contain spaces
+          if (statusInfo.className === "not-eligible") {
+            tr.classList.add("not-eligible");
+          } else if (statusInfo.className === "qualified") {
+            tr.classList.add("qualified");
+          } else if (statusInfo.className === "not-qualified-yet") {
+            tr.classList.add("not-qualified-yet");
+          }
+          tr.innerHTML = `
+            <td>${rank}</td>
+            <td>${row.full_name}</td>
+            <td>${row.phone_number || ""}</td>
+            <td><strong>${row.ticket_number || "N/A"}</strong></td>
+            <td>${row.games_count}</td>
+            <td>${row.total_points}</td>
+            <td>
+              <span class="pill ${statusInfo.className}">${statusInfo.label}</span>
+            </td>
+            <td>
+              <button data-player-id="${row.player_id}" class="secondary" style="padding: 4px 8px; font-size: 0.75rem;">
+                Delete
+              </button>
+            </td>
+          `;
+          playersTbody.appendChild(tr);
+        });
+
+        setStatus(playersStatus, `Loaded ${data.length} players.`, "success");
+      }
+
+      playersTbody.addEventListener("click", async (e) => {
+        const btn = e.target.closest("button[data-player-id]");
+        if (!btn || !client) return;
+        const id = btn.getAttribute("data-player-id");
+        if (!window.confirm("Delete this player and all their scores?")) {
+          return;
+        }
+        setStatus(playersStatus, "Deleting player...", "info");
+        const { error } = await client.from("players").delete().eq("id", id);
+        if (error) {
+          console.error(error);
+          setStatus(playersStatus, "Failed to delete player.", "error");
+          return;
+        }
+        await loadPlayers();
+        setStatus(playersStatus, "Player deleted.", "success");
+      });
+
+      refreshBtn.addEventListener("click", loadPlayers);
+
+      // Load initial data
+      (async () => {
+        await loadGames();
+        await loadPlayers();
+      })();
+      });
+    </script>
+  </body>
+</html>
+

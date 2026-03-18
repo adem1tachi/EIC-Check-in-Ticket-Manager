@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>EIC Games Day – Judges Panel</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <!-- Supabase JS v2 CDN -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2.48.0/dist/umd/supabase.js"></script>
+    <!-- Config must load before common.js -->
+    <script src="config.js"></script>
+    <!-- Common utilities (depends on config.js and supabase) -->
+    <script src="assets/common.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <h1>EIC Games Day</h1>
+        <p>Judges Panel – Score Players</p>
+      </header>
+
+      <section class="card" id="search-card">
+        <h2 class="card-title">Enter Ticket Number</h2>
+        <form id="search-form">
+          <label for="ticket-number-input">Ticket Number (4 digits)</label>
+          <input
+            id="ticket-number-input"
+            name="ticket_number"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{4}"
+            maxlength="4"
+            placeholder="0001"
+            style="font-size: 2rem; text-align: center; letter-spacing: 8px; font-weight: bold; padding: 16px;"
+            required
+          />
+          <button type="submit" id="search-btn" style="margin-top: 16px;">Search Player</button>
+          <div id="search-status" class="status"></div>
+        </form>
+      </section>
+
+      <section class="card" id="score-card" style="display: none">
+        <div class="badge ok" id="player-badge">Player found</div>
+        <h2 class="card-title" id="player-name"></h2>
+        <p style="font-size: 0.9rem; color: #627d98; margin-bottom: 8px;">
+          <strong>Ticket:</strong> <span id="player-ticket-number" style="font-weight: bold; font-size: 1.2rem;"></span>
+        </p>
+        <p style="font-size: 0.85rem; color: #627d98; margin-bottom: 8px;">
+          Assign points for a game.
+        </p>
+
+        <form id="score-form">
+          <label for="game_id">Game</label>
+          <select id="game_id" name="game_id" required></select>
+
+          <label for="points">Points</label>
+          <input
+            id="points"
+            name="points"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="Enter points"
+            required
+          />
+
+          <button type="submit" id="save-score-btn">Save score</button>
+          <button type="button" class="secondary" id="back-to-search-btn">
+            Search another ticket
+          </button>
+          <div id="score-status" class="status"></div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Designed with passion by Adem Tachi — EIC Club
+    </footer>
+
+    <script>
+      // Wait for DOM and all scripts to be fully loaded
+      window.addEventListener("load", () => {
+        // Additional check: ensure all dependencies are loaded
+        if (typeof window.supabase === 'undefined') {
+          console.error("Supabase library not loaded");
+          const searchStatus = document.getElementById("search-status");
+          if (searchStatus) {
+            setStatus(searchStatus, "Failed to load Supabase library. Please refresh.", "error");
+          }
+          return;
+        }
+
+        // Initialize Supabase client
+        const client = initSupabase();
+        if (!client) {
+          const searchStatus = document.getElementById("search-status");
+          setStatus(searchStatus, "Failed to initialize database connection. Please refresh the page.", "error");
+          return;
+        }
+
+        const searchForm = document.getElementById("search-form");
+        const ticketNumberInput = document.getElementById("ticket-number-input");
+        const searchStatus = document.getElementById("search-status");
+        const searchCard = document.getElementById("search-card");
+        const scoreCard = document.getElementById("score-card");
+        const playerNameEl = document.getElementById("player-name");
+        const playerTicketEl = document.getElementById("player-ticket-number");
+        const gameSelect = document.getElementById("game_id");
+        const scoreForm = document.getElementById("score-form");
+        const saveScoreBtn = document.getElementById("save-score-btn");
+        const backBtn = document.getElementById("back-to-search-btn");
+
+        let currentPlayer = null;
+
+        // Format ticket number input (only numbers, max 4 digits)
+        ticketNumberInput.addEventListener("input", (e) => {
+          e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4);
+        });
+
+        async function loadGames() {
+          if (!client) return;
+          const { data, error } = await client
+            .from("games")
+            .select("id, game_name")
+            .order("game_name", { ascending: true });
+          if (error) {
+            console.error(error);
+            setStatus(searchStatus, "Failed to load games list.", "error");
+            return;
+          }
+          gameSelect.innerHTML = "";
+          for (const g of data) {
+            const opt = document.createElement("option");
+            opt.value = g.id;
+            opt.textContent = g.game_name;
+            gameSelect.appendChild(opt);
+          }
+        }
+
+        function showSearchView() {
+          scoreCard.style.display = "none";
+          searchCard.style.display = "block";
+          ticketNumberInput.value = "";
+          ticketNumberInput.focus();
+          setStatus(searchStatus, "Enter a 4-digit ticket number.", "info");
+        }
+
+        function showScoreView(player) {
+          currentPlayer = player;
+          playerNameEl.textContent = player.full_name;
+          playerTicketEl.textContent = player.ticket_number;
+          searchCard.style.display = "none";
+          scoreCard.style.display = "block";
+          scoreForm.reset();
+          setStatus(searchStatus, "", "info");
+        }
+
+        searchForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!client) return;
+
+          const ticketNumber = ticketNumberInput.value.trim().padStart(4, '0');
+          if (ticketNumber.length !== 4) {
+            setStatus(searchStatus, "Please enter a valid 4-digit ticket number.", "error");
+            return;
+          }
+
+          setStatus(searchStatus, "Looking up player...", "info");
+
+          const { data, error } = await client
+            .from("players")
+            .select("*")
+            .eq("ticket_number", ticketNumber)
+            .single();
+
+          if (error || !data) {
+            console.error(error);
+            setStatus(searchStatus, "Player not found. Please check the ticket number.", "error");
+            return;
+          }
+
+          await loadGames();
+          showScoreView(data);
+        });
+
+        scoreForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!client || !currentPlayer) return;
+
+          const game_id = gameSelect.value;
+          const points = Number(scoreForm.points.value);
+
+          if (!game_id || Number.isNaN(points)) {
+            setStatus(searchStatus, "Please choose a game and enter points.", "error");
+            return;
+          }
+
+          saveScoreBtn.disabled = true;
+          setStatus(searchStatus, "Saving score...", "info");
+
+          // First check if a score already exists for this (player, game)
+          const { data: existing, error: existingError } = await client
+            .from("game_scores")
+            .select("id")
+            .eq("player_id", currentPlayer.id)
+            .eq("game_id", game_id)
+            .maybeSingle();
+
+          if (existingError) {
+            console.error(existingError);
+            setStatus(searchStatus, "Error checking existing score.", "error");
+            saveScoreBtn.disabled = false;
+            return;
+          }
+
+          if (existing) {
+            setStatus(
+              searchStatus,
+              "This player has already been scored for this game.",
+              "error"
+            );
+            saveScoreBtn.disabled = false;
+            return;
+          }
+
+          // Insert new score
+          const { error: insertError } = await client.from("game_scores").insert([
+            {
+              player_id: currentPlayer.id,
+              game_id,
+              points,
+            },
+          ]);
+
+          saveScoreBtn.disabled = false;
+
+          if (insertError) {
+            // If unique constraint fires, we also show friendly message
+            if (
+              insertError.code === "23505" ||
+              (insertError.message && insertError.message.includes("game_scores_unique_per_game"))
+            ) {
+              setStatus(
+                searchStatus,
+                "This player has already been scored for this game.",
+                "error"
+              );
+            } else {
+              console.error(insertError);
+              setStatus(searchStatus, "Failed to save score. Try again.", "error");
+            }
+            return;
+          }
+
+          setStatus(searchStatus, "Score saved successfully!", "success");
+          
+          // Reset form after 2 seconds
+          setTimeout(() => {
+            scoreForm.reset();
+            showSearchView();
+          }, 2000);
+        });
+
+        backBtn.addEventListener("click", () => {
+          currentPlayer = null;
+          showSearchView();
+        });
+
+        // Focus on input when page loads
+        showSearchView();
+      });
+    </script>
+  </body>
+</html>

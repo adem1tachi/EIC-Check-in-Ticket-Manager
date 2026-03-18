@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>EIC Games Day – Player Registration</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <!-- Supabase JS v2 CDN -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2.48.0/dist/umd/supabase.js"></script>
+    <!-- Config must load before common.js -->
+    <script src="config.js"></script>
+    <!-- Common utilities (depends on config.js and supabase) -->
+    <script src="assets/common.js"></script>
+    <style>
+      .ticket {
+        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+        border-radius: 24px;
+        padding: 28px 24px;
+        margin: 0 auto;
+        max-width: 420px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3),
+                    0 0 0 1px rgba(255, 255, 255, 0.05),
+                    inset 0 0 20px rgba(255, 255, 255, 0.05);
+        position: relative;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        color: #ffffff;
+        text-align: center;
+      }
+
+      .ticket::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 6px;
+        background: linear-gradient(90deg, #00dbde 0%, #fc00ff 100%);
+      }
+
+      .ticket-heading {
+        font-size: 1.8rem;
+        font-weight: 800;
+        color: #ffffff;
+        letter-spacing: 1px;
+        margin-bottom: 4px;
+        text-transform: uppercase;
+        background: linear-gradient(90deg, #4cc9f0, #4361ee);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .ticket-subtitle {
+        font-size: 1.3rem;
+        font-weight: 600;
+        color: #b8c1ec;
+        margin-bottom: 12px;
+        letter-spacing: 0.5px;
+      }
+
+      .ticket-date {
+        font-size: 0.95rem;
+        color: #94a3b8;
+        margin-bottom: 24px;
+        font-weight: 500;
+        letter-spacing: 0.3px;
+      }
+
+      .ticket-welcome {
+        font-size: 1.1rem;
+        color: #e2e8f0;
+        margin: 24px 0;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .ticket-label {
+        font-size: 1rem;
+        color: #b8c1ec;
+        margin-bottom: 16px;
+        font-weight: 500;
+        letter-spacing: 0.5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .ticket-number {
+        font-size: 4.5rem;
+        font-weight: 900;
+        color: #ffffff;
+        margin: 20px 0;
+        letter-spacing: 8px;
+        text-shadow: 0 0 30px rgba(76, 201, 240, 0.4),
+                     0 0 60px rgba(76, 201, 240, 0.2);
+        background: linear-gradient(90deg, #4cc9f0, #4361ee);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        line-height: 1;
+      }
+
+      .ticket-player {
+        font-size: 1.2rem;
+        color: #e2e8f0;
+        margin: 28px 0 24px;
+        padding: 16px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-weight: 500;
+      }
+
+      .ticket-divider {
+        border: none;
+        border-top: 2px dashed rgba(255, 255, 255, 0.15);
+        margin: 28px 0;
+        width: 100%;
+      }
+
+      .ticket-footer {
+        font-size: 0.9rem;
+        color: #94a3b8;
+        line-height: 1.5;
+        padding: 0 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 480px) {
+        .ticket {
+          padding: 24px 20px;
+          border-radius: 20px;
+          margin: 0 16px;
+        }
+        
+        .ticket-number {
+          font-size: 3.8rem;
+          letter-spacing: 6px;
+        }
+        
+        .ticket-heading {
+          font-size: 1.6rem;
+        }
+        
+        .ticket-subtitle {
+          font-size: 1.2rem;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .ticket-number {
+          font-size: 3.2rem;
+          letter-spacing: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <h1>EIC Games Day</h1>
+        <p>Player Registration &amp; Ticket</p>
+      </header>
+
+      <section class="card" id="registration-card">
+        <h2 class="card-title">Register player</h2>
+        <form id="registration-form">
+          <label for="full_name">Full name</label>
+          <input
+            id="full_name"
+            name="full_name"
+            type="text"
+            placeholder="Player full name"
+            required
+          />
+
+          <label for="phone_number">Phone number</label>
+          <input
+            id="phone_number"
+            name="phone_number"
+            type="tel"
+            placeholder="+213 ..."
+            required
+          />
+
+          <button type="submit" id="register-btn">Create ticket</button>
+          <div id="registration-status" class="status"></div>
+        </form>
+      </section>
+
+      <section class="card" id="ticket-card" style="display: none">
+        <div class="ticket">
+          <div class="ticket-heading">EIC Club</div>
+          <div class="ticket-subtitle">Journée des Jeux</div>
+          <div class="ticket-date">Tuesday, 10 February 2026</div>
+          
+          <div class="ticket-welcome">
+            Get ready and have fun! 🔥⚽️
+          </div>
+          
+          <div class="ticket-label">
+            🎟️ Your Ticket Number
+          </div>
+          
+          <div class="ticket-number" id="ticket-number"></div>
+          
+          <div class="ticket-player">
+            👤 Player: <span id="ticket-player-name"></span>
+          </div>
+          
+          <hr class="ticket-divider">
+          
+          <div class="ticket-footer">
+            Please show this ticket to the game judges when you play 🎮
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Designed with passion by Adem Tachi - EIC Club
+    </footer>
+    <!-- If any of you happens to meet Labonbona Diyali, tell her that I made this cool thing <3 :) -->
+
+    <script>
+      // Wait for DOM and all scripts to be fully loaded
+      window.addEventListener("load", async () => {
+        // Additional check: ensure all dependencies are loaded
+        if (typeof window.supabase === 'undefined') {
+          console.error("Supabase library not loaded");
+          const statusEl = document.getElementById("registration-status");
+          if (statusEl) {
+            setStatus(statusEl, "Failed to load Supabase library. Please refresh.", "error");
+          }
+          return;
+        }
+
+        const form = document.getElementById("registration-form");
+        const statusEl = document.getElementById("registration-status");
+        const ticketCard = document.getElementById("ticket-card");
+        const ticketNameEl = document.getElementById("ticket-player-name");
+        const ticketNumberEl = document.getElementById("ticket-number");
+        const registerBtn = document.getElementById("register-btn");
+
+        // Initialize Supabase client
+        const client = initSupabase();
+        if (!client) {
+          setStatus(statusEl, "Failed to initialize database connection. Please refresh the page.", "error");
+          return;
+        }
+
+        // Generate unique 4-digit ticket number (0001-9999)
+        async function generateTicketNumber() {
+          let attempts = 0;
+          const maxAttempts = 100;
+
+          while (attempts < maxAttempts) {
+            // Generate random 4-digit number (0001-9999)
+            const ticketNum = String(Math.floor(Math.random() * 9999) + 1).padStart(4, '0');
+
+            // Check if ticket number already exists
+            const { data, error } = await client
+              .from("players")
+              .select("ticket_number")
+              .eq("ticket_number", ticketNum)
+              .maybeSingle();
+
+            if (error && error.code !== 'PGRST116') {
+              console.error("Error checking ticket number:", error);
+              throw new Error("Failed to generate ticket number");
+            }
+
+            // If ticket number doesn't exist, return it
+            if (!data) {
+              return ticketNum;
+            }
+
+            attempts++;
+          }
+
+          throw new Error("Failed to generate unique ticket number after multiple attempts");
+        }
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!client) return;
+
+          const full_name = form.full_name.value.trim();
+          const phone_number = form.phone_number.value.trim();
+          if (!full_name || !phone_number) {
+            setStatus(statusEl, "Please fill in all fields.", "error");
+            return;
+          }
+
+          registerBtn.disabled = true;
+          setStatus(statusEl, "Creating player ticket...", "info");
+          ticketCard.style.display = "none";
+
+          try {
+            // Generate unique ticket number
+            const ticket_number = await generateTicketNumber();
+
+            // Insert player with ticket number
+            const { data, error } = await client
+              .from("players")
+              .insert([{ full_name, phone_number, ticket_number }])
+              .select()
+              .single();
+
+            registerBtn.disabled = false;
+
+            if (error) {
+              console.error(error);
+              setStatus(statusEl, "Failed to register player. Please try again.", "error");
+              return;
+            }
+
+            // Display ticket
+            setStatus(statusEl, "Player registered successfully!", "success");
+            ticketNameEl.textContent = data.full_name;
+            ticketNumberEl.textContent = data.ticket_number;
+            ticketCard.style.display = "block";
+          } catch (error) {
+            console.error("Registration error:", error);
+            registerBtn.disabled = false;
+            setStatus(statusEl, "Failed to register player. Please try again.", "error");
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
